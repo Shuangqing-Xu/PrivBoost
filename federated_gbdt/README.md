@@ -1,4 +1,2 @@
-### Structure:
-
-* ``core`` - Contains helper functions and structures for XGBoost such as quantile sketches, loss functions and pre-processing methods
-* ``models`` - Contains main GBDT models
+# Acknowledgments
+Part of the tree-boosting implementation is based on the public implementation of the [CCS'22](https://arxiv.org/abs/2210.02910) paper with [code](https://github.com/Samuel-Maddock/federated-boosted-dp-trees) repo here

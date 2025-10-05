@@ -9,6 +9,7 @@ from autodp.transformer_zoo import Composition, ComposeGaussian, AmplificationBy
 from autodp.calibrator_zoo import eps_delta_calibrator,generalized_eps_delta_calibrator, ana_gaussian_calibrator
 from autodp.privacy_calibrator import RDP_mech
 from secagg_tools import sec_agg,non_sec_agg
+import time
 
 class PrivacyAccountant():
     def __init__(self, accounting_method, epsilon, delta, dp_method,  # DP params
@@ -303,15 +304,72 @@ class PrivacyAccountant():
 
         return perturbed_gradients, perturbed_hessians
     
+    def _add_no_noise(self, grad_sum, hess_sum, depth, feature=None, histogram_row=False, noise_size=None, num_obs=None, adaptive_hessian=False):
+        """
+        Called at every node in the tree, returns perturbed (if using DP) sums of gradients/hessians
+
+        :param grad_sum: List of gradients (first-derivative of the loss)
+        :param hess_sum: List of hessians (second-derivative of the loss)
+        :param depth: Current level in the tree
+        :return: Perturbed sum of gradients and hessians
+        """
+        perturbed_gradients = grad_sum
+        perturbed_hessians = hess_sum
+
+        return perturbed_gradients, perturbed_hessians
+
     def _add_distributed_dp_noise(self, n, client_gradient_histogram, client_hessian_histogram, depth, feature=None, histogram_row=False, noise_size=None):
         #print("noise adding")    
         sigma_grad = self.retrieve_eps_delta_sigma("gradient", depth)
         sigma_hess = self.retrieve_eps_delta_sigma("hessian", depth)
         local_sigma_grad = sigma_grad / math.sqrt(n)
         local_sigma_hess = sigma_hess / math.sqrt(n)
+
+        client_add_noise_start = time.time()
         for cur_client in range(n):
             local_noise_grad = np.random.normal(0, local_sigma_grad, size = noise_size)
             local_noise_hess = np.random.normal(0, local_sigma_hess, size = noise_size)
+            client_gradient_histogram[cur_client] += local_noise_grad
+            client_hessian_histogram[cur_client] += local_noise_hess
+        client_add_noise_end = time.time()
+        client_add_noise_time = client_add_noise_end - client_add_noise_start
+        #print("client_add_noise_time = ",client_add_noise_time)
+
+        # print(client_gradient_histogram)
+        perturbed_gradients, client_time_grad, server_time_grad = sec_agg(n, client_gradient_histogram) # maybe can be combined into one round
+        perturbed_hessians, client_time_hess, server_time_hess = sec_agg(n, client_hessian_histogram)
+        return perturbed_gradients, perturbed_hessians, client_add_noise_time+client_time_grad+client_time_hess, server_time_grad+server_time_hess
+
+    def _add_noise_ccs(self, n, client_gradient_histogram, client_hessian_histogram, depth, feature=None, histogram_row=False, noise_size=None):
+        #print("noise adding")
+        sigma_grad = self.retrieve_eps_delta_sigma("gradient", depth)
+        sigma_hess = self.retrieve_eps_delta_sigma("hessian", depth)
+        
+        aggregated_gradients, client_time_grad, server_time_grad = sec_agg(n, client_gradient_histogram) # maybe can be combined into one round
+        aggregated_hessians, client_time_hess, server_time_hess = sec_agg(n, client_hessian_histogram)
+
+        # print("aggregated_gradients = ", aggregated_gradients)
+        # print("aggregated_hessians = ", aggregated_hessians)
+
+        server_add_noise_start = time.time()
+        perturbed_gradients = aggregated_gradients + np.random.normal(0, sigma_grad, size = noise_size)
+        perturbed_hessians = aggregated_hessians + np.random.normal(0, sigma_hess, size = noise_size)
+        server_add_noise_end = time.time()
+        server_add_noise_time = server_add_noise_end - server_add_noise_start
+
+        return perturbed_gradients, perturbed_hessians, client_time_grad+client_time_hess, server_add_noise_time+server_time_grad+server_time_hess
+    
+    def fast_agg(self, n, client_gradient_histogram, client_hessian_histogram, depth, feature=None, histogram_row=False, noise_size=None):
+        #print("noise adding")    
+        sigma_grad = self.retrieve_eps_delta_sigma("gradient", depth)
+        sigma_hess = self.retrieve_eps_delta_sigma("hessian", depth)
+        local_sigma_grad = sigma_grad / math.sqrt(n)
+        local_sigma_hess = sigma_hess / math.sqrt(n)
+
+        for cur_client in range(n):
+            local_noise_grad = np.random.normal(0, local_sigma_grad, size = noise_size)
+            local_noise_hess = np.random.normal(0, local_sigma_hess, size = noise_size)
+            #print(local_noise_grad)
             client_gradient_histogram[cur_client] += local_noise_grad
             client_hessian_histogram[cur_client] += local_noise_hess
 

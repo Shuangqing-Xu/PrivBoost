@@ -30,7 +30,7 @@ class PrivateGBDT(TreeBase):
 
     def __init__(self, n, num_trees=2, max_depth=4, # Default tree params
                  task_type="regression", loss=LeastSquareLoss(),
-                 reg_lambda=1, reg_gamma=1e-7, reg_eta=1, reg_delta=2,  # Regularisation params
+                 reg_lambda=1, reg_gamma=1e-7, reg_eta=0.5, reg_delta=100,  # Regularisation params
                  min_samples_split=2, min_child_weight=0,  # Regularisation params
                  sketch_type="uniform", sketch_eps=0.001, sketch_rounds=float("inf"), bin_type="all", range_multiplier=1, hist_bin=32, categorical_map=None,  # Sketch params
                  dp_method="", accounting_method="rdp_scaled_improved", epsilon=1, gradient_clipping=False,  # DP params
@@ -262,7 +262,7 @@ class PrivateGBDT(TreeBase):
         features = np.array(range(0, self.num_features))
 
         for i in range(0, self.num_trees):
-            print("training ",i+1,"-th tree")
+            # print("training ",i+1,"-th tree")
             self.train_monitor.node_count = -1 # Reset node count for new trees
 
 
@@ -412,7 +412,7 @@ class PrivateGBDT(TreeBase):
                 self.gradient_histogram[i] = sum(self.client_gradient_histogram)
                 self.hessian_histogram[i] = sum(self.client_hessian_histogram)
                 #print(self.gradient_histogram[0].shape,i)
-                self.private_gradient_histogram[i], self.private_hessian_histogram[i] = self.privacy_accountant._add_distributed_dp_noise(self.n, self.client_gradient_histogram, self.client_hessian_histogram,
+                self.private_gradient_histogram[i], self.private_hessian_histogram[i] = self.privacy_accountant.fast_agg(self.n, self.client_gradient_histogram, self.client_hessian_histogram,
                                                                                                             depth=current_depth,
                                                                                                             feature=i, histogram_row=True, noise_size=num_bins)
             self.train_monitor.end_timing_event("server", "adding noise to gradient + hess histogram")

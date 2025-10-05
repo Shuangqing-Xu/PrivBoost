@@ -72,7 +72,7 @@ def compute_noise(n, batch_size, target_epsilon, epochs, delta, noise_lbd, verbo
         if verbose:
             print("Optimal Alpha", opt_order)
         return guess_epsilon - target_epsilon
- 
+
     target_noise, res = bisect(epsilon_fn, min_noise, max_noise, full_output=True)
     final_eps, opt_order = apply_dp_sgd_analysis(q, target_noise, steps, orders, delta)
 

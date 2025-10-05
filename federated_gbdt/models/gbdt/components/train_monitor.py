@@ -12,7 +12,7 @@ class TrainMonitor():
         self.gradient_total = [0,0]
         self.current_tree_weights = []
         self.previous_tree_weights = []
-        self.client_y_pred = []
+        self.y_weights = []
         self.batched_weights = []
 
         self.last_feature = -1

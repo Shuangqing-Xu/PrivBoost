@@ -10,11 +10,9 @@ n = 10
 
 
 
-#print(len(client_X_train[-1]),len(client_X_test[0]),len(client_y_train[0]),len(client_y_test))
-
-min = 50
-for i in range(1,11):
-    X, y = dl.abalone()
+sum = 0
+for i in range(1,6):
+    X, y = dl.wine()
 
     y_scale = dl.scale(y)
 
@@ -23,7 +21,7 @@ for i in range(1,11):
 
     client_X_train, client_X_test, client_y_train, client_y_test = dl.horizontally_split_data(n, 
                     X_train, X_test, y_train, y_test)
-    xgb_model = PrivateGBDT(num_trees=10, n=n, epsilon=2, split_method="hist_based", 
+    xgb_model = PrivateGBDT(num_trees=20, n=n, epsilon=1, split_method="hist_based", 
                                 dp_method="gaussian_cdp")
     xgb_model = xgb_model.fit(n, client_X_train, client_y_train, X_train)
     y_pred = xgb_model.predict_weight(X_test)
@@ -32,7 +30,7 @@ for i in range(1,11):
 
 
     rmse = mean_squared_error(y_test_tmp, y_pred) ** 0.5
+    sum += rmse
     print('The rmse of prediction under budget = ', i, 'is:', rmse)
-    if rmse < min:
-        min = rmse
-    print("best rmse = ", min)
+
+print("average rmse = ", sum/5)

@@ -67,6 +67,16 @@ void write_binary(const std::string &file_path, u_int32_t *data, int size) {
   out_file.close();
 }
 
+void write_binary3(const std::string &file_path, u_int32_t *data1, u_int32_t *data2, u_int32_t *data3, int size) {
+  std::fstream out_file;
+  out_file.open(file_path, std::ios::binary | std::ios::out);
+  out_file.write((char *)data1, size * sizeof(DATATYPE));
+//   printf("%d",(char *)data2);
+  out_file.write((char *)data2, sizeof(DATATYPE));
+  out_file.write((char *)data3, sizeof(DATATYPE));
+  out_file.close();
+}
+
 int main(int argc, char *argv[]) {
     if(argc!=4) {
         printf("Usage: ./app clientNum vectorDim survRate\n");
@@ -81,6 +91,9 @@ int main(int argc, char *argv[]) {
     //read input_vectors
     std::string file_path = "./data_interaction/input_vectors.bin";
     std::string agg_file_path = "./data_interaction/agg_vectors.bin";
+    std::string client_time_path = "./data_interaction/client_time.bin";
+    std::string server_time_path = "./data_interaction/server_time.bin";
+    std::string pipe_file = "./data_interaction/pipe.bin";
     int size = clientNum * dim;
 
     double t_adv[clientNum] = {0}, \
@@ -163,6 +176,8 @@ int main(int argc, char *argv[]) {
     // printf("ShareKeys completed!\n");
     }
 
+    // PAGE Focus this "MaskedInputCollection"
+    // However, this part does not involve any communication
     std::vector<int> ids(clientNum);
     std::iota(ids.begin(), ids.end(), 0);
     srand(time(NULL));
@@ -281,10 +296,34 @@ int main(int argc, char *argv[]) {
     T_unmasking += gettime(1);
     // printf("Aggregation completed!\n");
 
-    u_int32_t *output_vector = new u_int32_t[dim];
+    u_int32_t *output_vector = new u_int32_t[dim+2];
     for(int k=0;k<dim;k++)
         output_vector[k] = final_x[k];
-    write_binary(agg_file_path, output_vector, dim);
+    // write_binary(agg_file_path, output_vector, dim);
+
+    double  t_shareKeys_total = 0,\
+            t_adv_total = 0,\
+            t_masks_total = 0, \
+            t_unmasking_total = 0;
+    for(auto i:t_shareKeys) t_shareKeys_total += i;
+    for(auto i:t_adv) t_adv_total += i;
+    for(auto i:t_masks) t_masks_total += i;
+    for(auto i:t_unmasking) t_unmasking_total += i;
+    
+    u_int32_t client_time, server_time;
+    
+    client_time = 10000*(t_shareKeys_total+t_adv_total+t_masks_total+t_unmasking_total); // client computation time
+    // printf("%dms",client_time);
+    server_time = 10000*(1.0 + T_shareKeys+T_masks + T_unmasking);
+    // write_binary(client_time_path, &client_time, 1);
+    // write_binary(server_time_path, &server_time, 1);
+    output_vector[dim] = client_time;
+    output_vector[dim+1] = server_time;
+    write_binary3(pipe_file, output_vector, &client_time, &server_time, dim);
+    write_binary(pipe_file, output_vector, dim+2);
+
+
+
     // printf("Aggregation written!\n");
     // for(int k=0;k<dim;k++){
     //     if(z[k]!=final_x[k]) {
